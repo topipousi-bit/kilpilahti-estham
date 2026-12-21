@@ -3,7 +3,7 @@ name: Kilpilahti AIS Tanker Monitor
 on:
   schedule:
     # Ajaa skriptin 10 minuutin välein (vaihda */10 -> */5 jos haluat 5 min välein)
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch: # Mahdollistaa manuaalisen testiajon Actions-välilehdeltä
 
 permissions:
