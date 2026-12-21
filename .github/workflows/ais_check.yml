@@ -1,0 +1,43 @@
+name: Kilpilahti AIS Tanker Monitor
+
+on:
+  schedule:
+    # Ajaa skriptin 10 minuutin välein (vaihda */10 -> */5 jos haluat 5 min välein)
+    - cron: '*/10 * * * *'
+  workflow_dispatch: # Mahdollistaa manuaalisen testiajon Actions-välilehdeltä
+
+permissions:
+  contents: write # Tarvitaan, jotta action saa tallentaa päivitetyn state.json-tiedoston
+
+jobs:
+  check-ais:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Hae repositorion tiedostot
+        uses: actions/checkout@v4
+
+      - name: Aseta Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Asenna requests-kirjasto
+        run: pip install requests
+
+      - name: Aja AIS-seuranta
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python monitor.py
+
+      - name: Tallenna muuttunut state.json takaisin repositorioon
+        run: |
+          if [ -f state.json ]; then
+            git config --local user.email "github-actions[bot]@users.noreply.github.com"
+            git config --local user.name "github-actions[bot]"
+            git add state.json
+            if ! git diff --cached --quiet; then
+              git commit -m "Paivita state.json [skip ci]"
+              git push
+            fi
+          fi
