@@ -14,17 +14,18 @@ if not NTFY_TOPIC:
 TARGET_LAT = 60.3095
 TARGET_LON = 25.5520
 
-# Ulommat etäisyysrajat (Esthamsfjärden + puskurialue)
-ENTER_RADIUS_KM = 9.0
-EXIT_RADIUS_KM = 11.0
+# Ulommat etäisyysrajat (Esthamsfjärden 10 km + 2 km puskurialue)
+ENTER_RADIUS_KM = 10.0
+EXIT_RADIUS_KM = 12.0
 
-# Sisäankkuripaikan rengasalue (etäisyys origosta)
+# Laiturialue ja sisäankkuripaikan rengasalue (etäisyys origosta)
+BERTH_MAX_KM = 2.20
 ANCHOR_MIN_KM = 3.15
 ANCHOR_MAX_KM = 5.30
 
 # Nopeusrajat (solmuina)
-ANCHOR_MAX_SPEED_KNOTS = 1.0  # Alle tämän nopeuden rengasalueella = ankkurissa
-MOVING_MIN_SPEED_KNOTS = 2.0  # Yli tämän nopeuden = liikkeellä
+STOPPED_MAX_SPEED_KNOTS = 1.0  # Alle tämän nopeuden = paikallaan (laiturissa tai ankkurissa)
+MOVING_MIN_SPEED_KNOTS = 2.0   # Yli tämän nopeuden = liikkeellä
 
 # Sallittu kulmapoikkeama suuntimasta kohti satamaa (asteina, +/- 60 astetta)
 TOWARDS_PORT_MAX_ANGLE_DIFF = 60.0
@@ -41,7 +42,6 @@ DIGITRAFFIC_HEADERS = {
 # APUFUNKTIOT
 # ==========================================
 def haversine_km(lat1, lon1, lat2, lon2):
-    """Laskee kahden koordinaattipisteen välisen etäisyyden kilometreinä."""
     R = 6371.0
     dlat = math.radians(lat2 - lat1)
     dlon = math.radians(lon2 - lon1)
@@ -56,7 +56,6 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 
 def bearing_deg(lat1, lon1, lat2, lon2):
-    """Laskee kompassisuuntiman (0-360 astetta) pisteestä 1 pisteeseen 2."""
     phi1 = math.radians(lat1)
     phi2 = math.radians(lat2)
     dlon = math.radians(lon2 - lon1)
@@ -69,13 +68,11 @@ def bearing_deg(lat1, lon1, lat2, lon2):
 
 
 def angle_diff_deg(a, b):
-    """Pienin kulmaero kahden kompassisuunnan (0-360) välillä."""
     diff = abs(a - b) % 360.0
     return 360.0 - diff if diff > 180.0 else diff
 
 
 def is_heading_towards_port(lat, lon, cog):
-    """Tarkistaa, osoittaako aluksen kulkusuunta (COG) kohti satamaa."""
     if cog is None or cog >= 360.0:
         return False
     target_bearing = bearing_deg(lat, lon, TARGET_LAT, TARGET_LON)
@@ -83,7 +80,6 @@ def is_heading_towards_port(lat, lon, cog):
 
 
 def load_state():
-    """Lataa tilatiedoston ja päivittää tarvittaessa vanhan muodon uuteen."""
     if not os.path.exists(STATE_FILE):
         return {}
     try:
@@ -95,7 +91,6 @@ def load_state():
     normalized = {}
     for mmsi, val in raw.items():
         if isinstance(val, str):
-            # Yhteensopivuus vanhan state.json-muodon kanssa
             normalized[mmsi] = {"name": val, "status": "inbound"}
         elif isinstance(val, dict):
             normalized[mmsi] = val
@@ -148,7 +143,6 @@ def main():
     resp.raise_for_status()
     features = resp.json().get("features", [])
 
-    # Kerätään kaikkien 11 km sisällä tai jo seurannassa olevien alusten tiedot
     current_vessels = {}
     for f in features:
         mmsi = str(f.get("mmsi"))
@@ -172,7 +166,7 @@ def main():
             "lon": lon,
         }
 
-    # 1. KÄSITELLÄÄN ALUEELLA (<= 9.0 km) OLEVAT ALUKSET
+    # 1. KÄSITELLÄÄN ALUEELLA (<= 10.0 km) OLEVAT ALUKSET
     for mmsi, v in current_vessels.items():
         dist = v["dist"]
         sog = v["sog"]
@@ -182,15 +176,17 @@ def main():
         if dist > ENTER_RADIUS_KM:
             continue
 
+        in_berth_zone = dist <= BERTH_MAX_KM
         in_anchor_zone = ANCHOR_MIN_KM <= dist <= ANCHOR_MAX_KM
-        is_stopped = sog < ANCHOR_MAX_SPEED_KNOTS
+        is_stopped = sog < STOPPED_MAX_SPEED_KNOTS
         is_moving = sog >= MOVING_MIN_SPEED_KNOTS
         towards_port = is_heading_towards_port(lat, lon, cog)
 
         # A) Alus ei ole vielä seurannassa
         if mmsi not in active_tankers:
-            # Tarkistetaan alustyyppi vain jos se on joko sisäankkurissa tai liikkeellä
-            if not (in_anchor_zone and is_stopped) and not (is_moving and towards_port):
+            if not ((in_berth_zone or in_anchor_zone) and is_stopped) and not (
+                is_moving and towards_port
+            ):
                 continue
 
             name, ship_type = get_vessel_info(mmsi)
@@ -198,8 +194,16 @@ def main():
             if not is_tanker:
                 continue
 
-            if in_anchor_zone and is_stopped:
-                # Rekisteröidään sisäankkuriin ilman hälytystä
+            if in_berth_zone and is_stopped:
+                print(f"Tankkeri rekisteröity laituriin: {name} ({mmsi}), {dist:.2f} km")
+                active_tankers[mmsi] = {
+                    "name": name,
+                    "status": "berthed",
+                    "ship_type": ship_type,
+                }
+                state_changed = True
+
+            elif in_anchor_zone and is_stopped:
                 print(
                     f"Tankkeri rekisteröity sisäankkuriin: {name} ({mmsi}), {dist:.2f} km"
                 )
@@ -211,7 +215,6 @@ def main():
                 state_changed = True
 
             elif is_moving and towards_port:
-                # Uusi saapuva tankkeri (esim. Esthamsfjärdeniltä)
                 print(
                     f"Uusi saapuva tankkeri: {name} ({mmsi}), {dist:.2f} km, {sog:.1f} kn"
                 )
@@ -239,15 +242,18 @@ def main():
             status = entry.get("status", "inbound")
             ship_type = entry.get("ship_type", "80-89")
 
-            # Jos saapuva/satamassa käynyt alus pysähtyy sisäankkuriin
-            if status != "anchored" and in_anchor_zone and is_stopped:
+            if status != "berthed" and in_berth_zone and is_stopped:
+                print(f"Tankkeri kiinnittyi laituriin: {name} ({mmsi}), {dist:.2f} km")
+                entry["status"] = "berthed"
+                state_changed = True
+
+            elif status != "anchored" and in_anchor_zone and is_stopped:
                 print(
                     f"Tankkeri pysähtyi sisäankkuriin: {name} ({mmsi}), {dist:.2f} km"
                 )
                 entry["status"] = "anchored"
                 state_changed = True
 
-            # Jos sisäankkurissa ollut alus lähtee liikkeelle
             elif status == "anchored" and is_moving:
                 if towards_port:
                     print(
@@ -267,14 +273,18 @@ def main():
                     entry["status"] = "docking"
                     state_changed = True
                 elif not in_anchor_zone:
-                    # Poistunut ankkurialueelta muuhun suuntaan (esim. ulos merelle) -> ei hälytystä
                     print(
                         f"Tankkeri poistui sisäankkurista merelle päin: {name} ({mmsi}), {dist:.2f} km"
                     )
                     entry["status"] = "outbound"
                     state_changed = True
 
-    # 2. POISTETAAN ALUEELTA KOKONAAN POISTUNEET (>= 11.0 km tai kadonnut AIS-datasta)
+            elif status == "berthed" and is_moving and not in_berth_zone:
+                print(f"Tankkeri lähti laiturista: {name} ({mmsi}), {dist:.2f} km")
+                entry["status"] = "outbound"
+                state_changed = True
+
+    # 2. POISTETAAN ALUEELTA KOKONAAN POISTUNEET (>= 12.0 km tai kadonnut AIS-datasta)
     for mmsi in list(active_tankers.keys()):
         v = current_vessels.get(mmsi)
         dist = v["dist"] if v is not None else None
