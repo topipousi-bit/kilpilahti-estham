@@ -77,10 +77,12 @@
       padding: 5px 10px;
       border-radius: 8px;
       border: 1px solid #334155;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
     }
     .radius-label {
       color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.03em;
       margin-right: 2px;
     }
     .radius-val {
@@ -88,6 +90,7 @@
       color: var(--red);
       min-width: 58px;
       text-align: center;
+      cursor: pointer;
     }
     .radius-btn {
       background: #334155;
@@ -308,16 +311,16 @@
 <header>
   <h1>⚓ Porvoon Sataman alusliikenne</h1>
   <div class="controls-bar">
-    <div class="radius-control" title="Säädä Esthamsfjärdenin seuranta- ja hälytyssädettä 0.5 km välein (1.0–50.0 km)">
-      <span class="radius-label">Estham raja:</span>
+    <div class="radius-control" title="Säädä hälytyssädettä 0.5 km välein (1.0–50.0 km). Klikkaa lukemaa palauttaaksesi 10.0 km oletuksen.">
+      <span class="radius-label">HÄLYTYSRAJA:</span>
       <button class="radius-btn" onclick="adjustEnterRadius(-0.5)" aria-label="Pienennä rajaa">−</button>
-      <span class="radius-val" id="radius-display">10.0 km</span>
+      <span class="radius-val" id="radius-display" onclick="resetEnterRadius()">10.0 km</span>
       <button class="radius-btn" onclick="adjustEnterRadius(0.5)" aria-label="Suurenna rajaa">+</button>
     </div>
 
     <div class="alarm-menu">
       <button id="alarm-toggle-btn" class="alarm-toggle off" onclick="toggleAlarmEnabled()">
-        🔕 ESTHAMISSA HÄLYTYS: OFF
+        🔕 HÄLYTYS: OFF
       </button>
       <button class="btn btn-small" onclick="triggerTestAlarm()" title="Kokeile hälytysääntä">
         Testaa
@@ -349,12 +352,15 @@
       <span><i class="dot" style="background:#eab308"></i> Ulkoankkuri</span>
       <span><i class="dot" style="background:#94a3b8"></i> Muu tankkeri (≤ 100 km)</span>
     </div>
-    <div class="status-text" id="last-updated">Alustetaan...</div>
+    <div class="status-text" id="last-updated">Alustetaan... (v1.3)</div>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
+  const APP_VERSION = 'v1.3';
+  const STORAGE_KEY_RADIUS = 'halytysrajaKm';
+
   const PORT_LAT = 60.3095;
   const PORT_LON = 25.5520;
 
@@ -363,7 +369,7 @@
   const ANCHOR_MAX_KM = 5.30;
 
   const DEFAULT_ENTER_RADIUS_KM = 10.0;
-  const MIN_ENTER_RADIUS_KM = 1.0;   // Minimiraja nyt 1.0 km
+  const MIN_ENTER_RADIUS_KM = 1.0;
   const MAX_ENTER_RADIUS_KM = 50.0;
   const HYSTERESIS_BUFFER_KM = 2.0;
   const MAP_TANKER_RADIUS_KM = 100.0;
@@ -376,7 +382,10 @@
   const OUTER_LON = 25.510;
   const OUTER_RADIUS_KM = 8.0;
 
-  let enterRadiusKm = parseFloat(localStorage.getItem('esthamRadiusKm'));
+  // Poistetaan vanha avain, jotta aiempi 5 km jumitus ei jää kummittelemaan
+  localStorage.removeItem('esthamRadiusKm');
+
+  let enterRadiusKm = parseFloat(localStorage.getItem(STORAGE_KEY_RADIUS));
   if (isNaN(enterRadiusKm) || enterRadiusKm < MIN_ENTER_RADIUS_KM || enterRadiusKm > MAX_ENTER_RADIUS_KM) {
     enterRadiusKm = DEFAULT_ENTER_RADIUS_KM;
   } else {
@@ -418,7 +427,6 @@
 
     markersLayer = L.layerGroup().addTo(map);
 
-    // Varmistetaan että karttalaatikon mitat päivittyvät heti latauksen yhteydessä
     setTimeout(() => {
       if (map) map.invalidateSize();
     }, 150);
@@ -442,12 +450,10 @@
   let lastFetchedState = {};
   let suppressAlarmOnRadiusChange = false;
 
-  function adjustEnterRadius(deltaKm) {
-    const rawNext = Math.round((enterRadiusKm + deltaKm) * 2) / 2;
-    const nextVal = Math.min(MAX_ENTER_RADIUS_KM, Math.max(MIN_ENTER_RADIUS_KM, rawNext));
+  function applyNewRadius(nextVal) {
     if (nextVal === enterRadiusKm) return;
     enterRadiusKm = nextVal;
-    localStorage.setItem('esthamRadiusKm', String(enterRadiusKm));
+    localStorage.setItem(STORAGE_KEY_RADIUS, String(enterRadiusKm));
     updateRadiusUi();
 
     suppressAlarmOnRadiusChange = true;
@@ -455,6 +461,16 @@
       processAndRenderVessels(lastFetchedFeatures, lastFetchedState);
     }
     suppressAlarmOnRadiusChange = false;
+  }
+
+  function adjustEnterRadius(deltaKm) {
+    const rawNext = Math.round((enterRadiusKm + deltaKm) * 2) / 2;
+    const nextVal = Math.min(MAX_ENTER_RADIUS_KM, Math.max(MIN_ENTER_RADIUS_KM, rawNext));
+    applyNewRadius(nextVal);
+  }
+
+  function resetEnterRadius() {
+    applyNewRadius(DEFAULT_ENTER_RADIUS_KM);
   }
 
   // Hälytys- ja äänimoottori
@@ -519,14 +535,14 @@
     if (alarmEnabled) {
       playBeepPattern(true);
       btn.className = 'alarm-toggle on';
-      btn.textContent = '🔔 ESTHAMISSA HÄLYTYS: ON';
+      btn.textContent = '🔔 HÄLYTYS: ON';
       if ('Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission();
       }
     } else {
       acknowledgeAlarm();
       btn.className = 'alarm-toggle off';
-      btn.textContent = '🔕 ESTHAMISSA HÄLYTYS: OFF';
+      btn.textContent = '🔕 HÄLYTYS: OFF';
     }
   }
 
@@ -563,8 +579,8 @@
     ensureAudioContext();
     const testDist = Math.max(0.5, enterRadiusKm - 0.3).toFixed(1);
     startAlarm(
-      `<b>TESTIALUS</b> — Saapuu Estham-rajan sisälle (${testDist} km · 9.5 kn)`,
-      'TESTIALUS — Saapuu Estham-rajan sisälle'
+      `<b>TESTIALUS</b> — Ylitti hälytysrajan (${testDist} km · 9.5 kn)`,
+      'TESTIALUS — Ylitti hälytysrajan'
     );
   }
 
@@ -646,7 +662,6 @@
           }
           vesselCatalog = mapObj;
           catalogLoadedAt = Date.now();
-          // Piirretään 100 km taustatankkerit heti kun katalogi valmistuu
           if (lastFetchedFeatures) {
             suppressAlarmOnRadiusChange = true;
             processAndRenderVessels(lastFetchedFeatures, lastFetchedState);
@@ -685,7 +700,6 @@
       const isMoving = v.sog >= MOVING_MIN_KNOTS;
       const towardsPort = isHeadingTowardsPort(v.lat, v.lon, v.cog);
 
-      // Pidetään sisäankkurissa olevat seurannassa, vaikka Estham-raja olisi säädetty < 5.3 km
       if (!inEnterZone && !(inAnchor && isStopped) && !browserTracker[v.mmsi]) {
         continue;
       }
@@ -789,7 +803,6 @@
     const outerList = [];
     const backgroundTankers = [];
 
-    // Haetaan lähialueen puuttuvat alustiedot rinnakkain, jotta sivu ei hidastu
     const nearUnknowns = [];
     for (const f of features) {
       const mmsi = String(f.mmsi);
@@ -843,7 +856,8 @@
       }
 
       const inInnerAnchor = distPort >= ANCHOR_MIN_KM && distPort <= ANCHOR_MAX_KM && sog < STOPPED_MAX_KNOTS;
-      if (distPort <= enterRadiusKm || inInnerAnchor) {
+      const inBerth = distPort <= BERTH_RADIUS_KM && sog < STOPPED_MAX_KNOTS;
+      if (distPort <= enterRadiusKm || inInnerAnchor || inBerth) {
         innerList.push(vesselObj);
       } else if (distOuter <= OUTER_RADIUS_KM) {
         outerList.push(vesselObj);
@@ -932,13 +946,12 @@
 
     const total100 = innerList.length + outerList.length + backgroundTankers.length;
     document.getElementById('last-updated').textContent =
-      `Päivitetty: ${new Date().toLocaleTimeString('fi-FI')} · Tankkereita 100 km säteellä: ${total100} kpl`;
+      `Päivitetty: ${new Date().toLocaleTimeString('fi-FI')} · Tankkereita 100 km: ${total100} kpl · ${APP_VERSION}`;
   }
 
   async function loadVessels() {
     const innerEl = document.getElementById('inner-list');
     try {
-      // Käynnistetään katalogin lataus taustalla blokkaamatta ensilatausta
       refreshCatalogInBackground();
 
       const [state, locRes] = await Promise.all([
