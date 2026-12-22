@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kilpilahti Haalaritutka (Proto)</title>
+  <title>Kilpilahti Haalaritutka</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -12,6 +12,7 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --blue: #3b82f6;
       --green: #22c55e;
       --yellow: #eab308;
       --orange: #f97316;
@@ -98,6 +99,7 @@
     .vessel-card.inbound { border-left-color: var(--red); }
     .vessel-card.docking { border-left-color: var(--green); }
     .vessel-card.anchored { border-left-color: var(--orange); }
+    .vessel-card.berthed { border-left-color: var(--blue); }
     .vessel-card.outer { border-left-color: var(--yellow); }
     .vessel-name {
       font-weight: 700;
@@ -120,6 +122,25 @@
       color: var(--accent);
       font-weight: 600;
       font-size: 0.85rem;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      padding-top: 4px;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
     }
     .status-text {
       font-size: 0.8rem;
@@ -149,12 +170,20 @@
   <div id="map"></div>
   <div class="sidebar">
     <div>
-      <h2 class="section-title">Lähestyvät & sisäankkuri (≤ 9 km)</h2>
+      <h2 class="section-title">Satama, sisäankkuri & lähestyvät (≤ 10 km)</h2>
       <div id="inner-list"><div class="empty">Ladataan aluksia...</div></div>
     </div>
     <div>
       <h2 class="section-title">Ulkoankkurialue (~33 km etelään)</h2>
       <div id="outer-list"><div class="empty">Ladataan...</div></div>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:#3b82f6"></i> Laiturissa</span>
+      <span><i class="dot" style="background:#f97316"></i> Sisäankkuri</span>
+      <span><i class="dot" style="background:#ef4444"></i> Saapuu</span>
+      <span><i class="dot" style="background:#22c55e"></i> Ankkurista laituriin</span>
+      <span><i class="dot" style="background:#eab308"></i> Ulkoankkuri</span>
+      <span><i class="dot" style="background:#94a3b8"></i> Muu tankkeri (≤ 100 km)</span>
     </div>
     <div class="status-text" id="last-updated">Alustetaan...</div>
   </div>
@@ -163,53 +192,40 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   // ==========================================
-  // ASETUKSET (muokkaa tarvittaessa)
+  // ASETUKSET
   // ==========================================
   const PORT_LAT = 60.3095;
   const PORT_LON = 25.5520;
 
-  const ENTER_RADIUS_KM = 9.0;     // Esthamsfjärden
-  const ANCHOR_MIN_KM = 3.15;      // Sisäankkurin sisäreuna
-  const ANCHOR_MAX_KM = 5.30;      // Sisäankkurin ulkoreuna
+  const BERTH_RADIUS_KM = 2.2;       // Laiturissa (paikallaan <= 2.2 km)
+  const ANCHOR_MIN_KM = 3.15;        // Sisäankkurin sisäreuna
+  const ANCHOR_MAX_KM = 5.30;        // Sisäankkurin ulkoreuna
+  const ENTER_RADIUS_KM = 10.0;      // Esthamsfjärdenin ulkoreuna
+  const MAP_TANKER_RADIUS_KM = 100.0;// Kartalla näytettävät tankkerit
 
-  // Ulkoankkurialueen keskipiste (arvio karttakuvan keltaisesta ympyrästä)
+  const STOPPED_MAX_KNOTS = 1.0;
+
+  // Ulkoankkurialueen keskipiste ja säde (ei piirretä ympyrää kartalle)
   const OUTER_LAT = 60.015;
   const OUTER_LON = 25.510;
-  const OUTER_RADIUS_KM = 8.0;     // Ympyrän säde km
+  const OUTER_RADIUS_KM = 8.0;
 
-  // Alustetaan kartta
-  const map = L.map('map').setView([60.18, 25.53], 9);
+  // Alustetaan kartta ilman vyöhykeympyröitä
+  const map = L.map('map').setView([60.15, 25.53], 9);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap'
   }).addTo(map);
 
-  // Piirretään vyöhykkeet kartalle
+  // Vain sataman origomerkki
   L.circleMarker([PORT_LAT, PORT_LON], {
-    radius: 6, color: '#fff', fillColor: '#ef4444', fillOpacity: 1
-  }).addTo(map).bindPopup('<b>Kilpilahden satama (origo)</b>');
-
-  L.circle([PORT_LAT, PORT_LON], {
-    radius: ENTER_RADIUS_KM * 1000,
-    color: '#38bdf8', weight: 2, dashArray: '6, 6', fillOpacity: 0.04
-  }).addTo(map).bindTooltip('Esthamsfjärden (9 km)', { permanent: false });
-
-  L.circle([PORT_LAT, PORT_LON], {
-    radius: ANCHOR_MAX_KM * 1000,
-    color: '#f97316', weight: 1.5, fillOpacity: 0.06
-  }).addTo(map).bindTooltip('Sisäankkurin ulkoreuna (5.3 km)');
-
-  L.circle([PORT_LAT, PORT_LON], {
-    radius: ANCHOR_MIN_KM * 1000,
-    color: '#f97316', weight: 1.5, dashArray: '4, 4', fillOpacity: 0.08
-  }).addTo(map).bindTooltip('Sisäankkurin sisäreuna (3.15 km)');
-
-  L.circle([OUTER_LAT, OUTER_LON], {
-    radius: OUTER_RADIUS_KM * 1000,
-    color: '#eab308', weight: 2.5, fillColor: '#eab308', fillOpacity: 0.08
-  }).addTo(map).bindTooltip('Ulkoankkurialue (~33 km)');
+    radius: 5, color: '#fff', weight: 1.5, fillColor: '#0ea5e9', fillOpacity: 1
+  }).addTo(map).bindPopup('<b>Kilpilahden satama</b>');
 
   const markersLayer = L.layerGroup().addTo(map);
-  const vesselInfoCache = {};
+
+  // Välimuisti alustiedoille (päivitetään kerralla /vessels-rajapinnasta)
+  let vesselCatalog = {};
+  let catalogLoadedAt = 0;
 
   function haversineKm(lat1, lon1, lat2, lon2) {
     const R = 6371.0;
@@ -234,7 +250,7 @@
       const data = await res.json();
       const c = data.current;
       el.innerHTML = `🌡️ <b>${c.temperature_2m.toFixed(1)} °C</b> &nbsp;|&nbsp; 💨 <b>${c.wind_speed_10m.toFixed(1)} m/s</b> (${windDirToText(c.wind_direction_10m)})`;
-    } catch (e) {
+    } catch {
       el.textContent = 'Säätieto ei saatavilla';
     }
   }
@@ -249,21 +265,58 @@
     }
   }
 
+  async function ensureVesselCatalog() {
+    // Päivitetään koko aluskatalogi korkeintaan 10 min välein
+    if (Date.now() - catalogLoadedAt < 600000 && Object.keys(vesselCatalog).length > 0) {
+      return;
+    }
+    try {
+      const res = await fetch('https://meri.digitraffic.fi/api/ais/v1/vessels');
+      if (res.ok) {
+        const list = await res.json();
+        const mapObj = {};
+        for (const v of list) {
+          mapObj[String(v.mmsi)] = {
+            name: v.name || `MMSI ${v.mmsi}`,
+            shipType: v.shipType ?? null
+          };
+        }
+        vesselCatalog = mapObj;
+        catalogLoadedAt = Date.now();
+      }
+    } catch (e) {
+      console.error('Virhe ladattaessa aluskatalogia:', e);
+    }
+  }
+
   async function getVesselInfo(mmsi) {
-    if (vesselInfoCache[mmsi]) return vesselInfoCache[mmsi];
+    if (vesselCatalog[mmsi]) return vesselCatalog[mmsi];
     try {
       const res = await fetch(`https://meri.digitraffic.fi/api/ais/v1/vessels/${mmsi}`);
       if (res.ok) {
         const d = await res.json();
-        vesselInfoCache[mmsi] = { name: d.name || mmsi, shipType: d.shipType };
-        return vesselInfoCache[mmsi];
+        vesselCatalog[mmsi] = { name: d.name || `MMSI ${mmsi}`, shipType: d.shipType ?? null };
+        return vesselCatalog[mmsi];
       }
     } catch {}
     return { name: `MMSI ${mmsi}`, shipType: null };
   }
 
-  function calcEtaText(distKm, sogKnots) {
-    if (sogKnots < 2.0) return null;
+  function determineInnerStatus(v) {
+    if (v.distPort <= BERTH_RADIUS_KM && v.sog < STOPPED_MAX_KNOTS) {
+      return 'berthed';
+    }
+    if (v.distPort >= ANCHOR_MIN_KM && v.distPort <= ANCHOR_MAX_KM && v.sog < STOPPED_MAX_KNOTS) {
+      return 'anchored';
+    }
+    if (v.stateEntry?.status) {
+      return v.stateEntry.status;
+    }
+    return v.sog < STOPPED_MAX_KNOTS ? 'anchored' : 'inbound';
+  }
+
+  function calcEtaText(distKm, sogKnots, status) {
+    if (status === 'berthed' || status === 'anchored' || sogKnots < 2.0) return null;
     const kmh = sogKnots * 1.852;
     const mins = Math.round((distKm / kmh) * 60);
     if (mins < 60) return `ETA ~${mins} min`;
@@ -275,89 +328,77 @@
   async function loadVessels() {
     const innerEl = document.getElementById('inner-list');
     const outerEl = document.getElementById('outer-list');
-    markersLayer.clearLayers();
 
     try {
       const [state, locRes] = await Promise.all([
         loadStateJson(),
-        fetch('https://meri.digitraffic.fi/api/ais/v1/locations')
+        fetch('https://meri.digitraffic.fi/api/ais/v1/locations'),
+        ensureVesselCatalog()
       ]);
       const locData = await locRes.json();
       const features = locData.features || [];
 
-      const innerCandidates = [];
-      const outerCandidates = [];
+      markersLayer.clearLayers();
+
+      const innerList = [];
+      const outerList = [];
+      const backgroundTankers = [];
 
       for (const f of features) {
         const mmsi = String(f.mmsi);
         const coords = f.geometry?.coordinates;
         if (!coords || coords.length < 2) continue;
         const [lon, lat] = coords;
-        const sog = f.properties?.sog ?? 0;
-        const cog = f.properties?.cog ?? null;
 
         const distPort = haversineKm(PORT_LAT, PORT_LON, lat, lon);
+        if (distPort > MAP_TANKER_RADIUS_KM && !state[mmsi]) continue;
+
+        const sog = f.properties?.sog ?? 0;
+        const cog = f.properties?.cog ?? null;
         const distOuter = haversineKm(OUTER_LAT, OUTER_LON, lat, lon);
 
+        let info = vesselCatalog[mmsi];
+        // Jos alus on lähellä eikä löytynyt katalogista, haetaan yksittäin
+        if (!info && (distPort <= ENTER_RADIUS_KM || distOuter <= OUTER_RADIUS_KM || state[mmsi])) {
+          info = await getVesselInfo(mmsi);
+        }
+        const shipType = info?.shipType ?? null;
+        const isTanker = shipType !== null && shipType >= 80 && shipType <= 89;
+
+        if (!isTanker && !state[mmsi]) continue;
+
+        const vesselObj = {
+          mmsi,
+          name: info?.name || state[mmsi]?.name || `MMSI ${mmsi}`,
+          shipType,
+          lat,
+          lon,
+          sog,
+          cog,
+          distPort,
+          stateEntry: state[mmsi]
+        };
+
         if (distPort <= ENTER_RADIUS_KM || state[mmsi]) {
-          innerCandidates.push({ mmsi, lat, lon, sog, cog, distPort, stateEntry: state[mmsi] });
+          innerList.push(vesselObj);
         } else if (distOuter <= OUTER_RADIUS_KM) {
-          outerCandidates.push({ mmsi, lat, lon, sog, cog, distPort });
+          outerList.push(vesselObj);
+        } else {
+          backgroundTankers.push(vesselObj);
         }
       }
 
-      // Haetaan alusten nimet ja tyypit
-      const innerList = [];
-      for (const v of innerCandidates) {
-        const info = await getVesselInfo(v.mmsi);
-        const isTanker = info.shipType >= 80 && info.shipType <= 89;
-        if (!isTanker && !v.stateEntry) continue;
-        innerList.push({ ...v, ...info });
+      // 1. Piirretään ensin 100 km säteen muut tankkerit kartalle (ei vaikutusta listoihin)
+      for (const v of backgroundTankers) {
+        const cogText = v.cog !== null && v.cog < 360 ? ` · Suunta ${Math.round(v.cog)}°` : '';
+        L.circleMarker([v.lat, v.lon], {
+          radius: 5, color: '#0f172a', weight: 1, fillColor: '#94a3b8', fillOpacity: 0.75
+        }).addTo(markersLayer).bindPopup(
+          `<b>${v.name}</b><br>${v.distPort.toFixed(1)} km Kilpilahdesta<br>${v.sog.toFixed(1)} kn${cogText}`
+        );
       }
 
-      const outerList = [];
-      for (const v of outerCandidates) {
-        const info = await getVesselInfo(v.mmsi);
-        const isTanker = info.shipType >= 80 && info.shipType <= 89;
-        if (!isTanker) continue;
-        outerList.push({ ...v, ...info });
-      }
-
-      // Renderöidään lähestyvät & sisäankkuri
-      innerList.sort((a, b) => a.distPort - b.distPort);
-      if (innerList.length === 0) {
-        innerEl.innerHTML = '<div class="empty">Ei tankkereita 9 km säteellä.</div>';
-      } else {
-        innerEl.innerHTML = innerList.map(v => {
-          const st = v.stateEntry?.status || (v.sog < 1 ? 'anchored' : 'inbound');
-          const color = st === 'docking' ? '#22c55e' : st === 'anchored' ? '#f97316' : '#ef4444';
-          const eta = calcEtaText(v.distPort, v.sog);
-          L.circleMarker([v.lat, v.lon], {
-            radius: 7, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.9
-          }).addTo(markersLayer).bindPopup(
-            `<b>${v.name}</b><br>${v.distPort.toFixed(2)} km satamasta<br>${v.sog.toFixed(1)} kn`
-          );
-
-          const statusLabel = st === 'docking' ? 'Matkalla ankkurista' :
-                              st === 'anchored' ? 'Sisäankkurissa' :
-                              st === 'inbound' ? 'Saapuu / alueella' : st;
-          return `
-            <div class="vessel-card ${st}">
-              <div class="vessel-name">
-                <span>${v.name}</span>
-                <span>${v.distPort.toFixed(1)} km</span>
-              </div>
-              <div class="vessel-meta">
-                Tila: <b>${statusLabel}</b> · Nopeus: <b>${v.sog.toFixed(1)} kn</b><br>
-                MMSI: ${v.mmsi}
-              </div>
-              ${eta ? `<div class="eta-badge">⏱ ${eta}</div>` : ''}
-            </div>
-          `;
-        }).join('');
-      }
-
-      // Renderöidään ulkoankkurialue
+      // 2. Renderöidään ulkoankkurialueen tankkerit
       outerList.sort((a, b) => a.distPort - b.distPort);
       if (outerList.length === 0) {
         outerEl.innerHTML = '<div class="empty">Ei tankkereita ulkoankkurialueella.</div>';
@@ -382,8 +423,47 @@
         }).join('');
       }
 
+      // 3. Renderöidään satama, sisäankkuri & lähestyvät (<= 10 km)
+      innerList.sort((a, b) => a.distPort - b.distPort);
+      if (innerList.length === 0) {
+        innerEl.innerHTML = '<div class="empty">Ei tankkereita 10 km säteellä.</div>';
+      } else {
+        innerEl.innerHTML = innerList.map(v => {
+          const st = determineInnerStatus(v);
+          const color = st === 'berthed' ? '#3b82f6' :
+                        st === 'docking' ? '#22c55e' :
+                        st === 'anchored' ? '#f97316' : '#ef4444';
+          const eta = calcEtaText(v.distPort, v.sog, st);
+
+          L.circleMarker([v.lat, v.lon], {
+            radius: 7, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.95
+          }).addTo(markersLayer).bindPopup(
+            `<b>${v.name}</b><br>${v.distPort.toFixed(2)} km satamasta<br>${v.sog.toFixed(1)} kn`
+          );
+
+          const statusLabel = st === 'berthed' ? 'Laiturissa' :
+                              st === 'docking' ? 'Matkalla ankkurista' :
+                              st === 'anchored' ? 'Sisäankkurissa' :
+                              st === 'outbound' ? 'Poistumassa' : 'Saapuu / alueella';
+          return `
+            <div class="vessel-card ${st}">
+              <div class="vessel-name">
+                <span>${v.name}</span>
+                <span>${v.distPort.toFixed(1)} km</span>
+              </div>
+              <div class="vessel-meta">
+                Tila: <b>${statusLabel}</b> · Nopeus: <b>${v.sog.toFixed(1)} kn</b><br>
+                MMSI: ${v.mmsi}
+              </div>
+              ${eta ? `<div class="eta-badge">⏱ ${eta}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      const total100 = innerList.length + outerList.length + backgroundTankers.length;
       document.getElementById('last-updated').textContent =
-        'Päivitetty: ' + new Date().toLocaleTimeString('fi-FI');
+        `Päivitetty: ${new Date().toLocaleTimeString('fi-FI')} · Tankkereita 100 km säteellä: ${total100} kpl`;
     } catch (e) {
       innerEl.innerHTML = '<div class="empty">Virhe haettaessa AIS-dataa.</div>';
       console.error(e);
@@ -396,7 +476,7 @@
   }
 
   refreshAll();
-  setInterval(refreshAll, 120000); // Auto-päivitys 2 min välein
+  setInterval(refreshAll, 120000);
 </script>
 </body>
 </html>
