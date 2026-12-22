@@ -1,7 +1,22 @@
 {
-  "219222000": "KATTEGAT",
-  "210048000": "NORMA",
-  "265007000": "RAMIRA",
-  "230690000": "LUNNI",
-  "258849000": "GOLFSTRAUM"
+  "219222000": {
+    "name": "KATTEGAT",
+    "status": "anchored"
+  },
+  "210048000": {
+    "name": "NORMA",
+    "status": "inbound"
+  },
+  "265007000": {
+    "name": "RAMIRA",
+    "status": "inbound"
+  },
+  "230690000": {
+    "name": "LUNNI",
+    "status": "inbound"
+  },
+  "258849000": {
+    "name": "GOLFSTRAUM",
+    "status": "inbound"
+  }
 }
