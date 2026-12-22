@@ -1,7 +1,7 @@
 {
   "219222000": {
     "name": "KATTEGAT",
-    "status": "anchored"
+    "status": "docking"
   },
   "210048000": {
     "name": "NORMA",
@@ -9,14 +9,14 @@
   },
   "265007000": {
     "name": "RAMIRA",
-    "status": "inbound"
+    "status": "berthed"
   },
   "230690000": {
     "name": "LUNNI",
-    "status": "inbound"
+    "status": "berthed"
   },
   "258849000": {
     "name": "GOLFSTRAUM",
-    "status": "inbound"
+    "status": "berthed"
   }
 }
