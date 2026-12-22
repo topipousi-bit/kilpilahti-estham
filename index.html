@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>Porvoon Sataman alusliikenne</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
   <style>
@@ -203,7 +206,7 @@
     #map {
       width: 100%;
       height: 100%;
-      min-height: 400px;
+      min-height: 420px;
       background: #131c31;
     }
     .sidebar {
@@ -305,7 +308,7 @@
 <header>
   <h1>⚓ Porvoon Sataman alusliikenne</h1>
   <div class="controls-bar">
-    <div class="radius-control" title="Säädä Esthamsfjärdenin seuranta- ja hälytyssädettä 0.5 km välein (5–50 km)">
+    <div class="radius-control" title="Säädä Esthamsfjärdenin seuranta- ja hälytyssädettä 0.5 km välein (1.0–50.0 km)">
       <span class="radius-label">Estham raja:</span>
       <button class="radius-btn" onclick="adjustEnterRadius(-0.5)" aria-label="Pienennä rajaa">−</button>
       <span class="radius-val" id="radius-display">10.0 km</span>
@@ -360,7 +363,7 @@
   const ANCHOR_MAX_KM = 5.30;
 
   const DEFAULT_ENTER_RADIUS_KM = 10.0;
-  const MIN_ENTER_RADIUS_KM = 5.0;
+  const MIN_ENTER_RADIUS_KM = 1.0;   // Minimiraja nyt 1.0 km
   const MAX_ENTER_RADIUS_KM = 50.0;
   const HYSTERESIS_BUFFER_KM = 2.0;
   const MAP_TANKER_RADIUS_KM = 100.0;
@@ -384,12 +387,17 @@
     return enterRadiusKm + HYSTERESIS_BUFFER_KM;
   }
 
-  // Alustetaan kartta suojatusti, jotta sivu ei kaadu vaikka kartta-CDN estyisi
   let map = null;
   let alarmRadiusCircle = null;
   let markersLayer = null;
 
-  if (typeof L !== 'undefined') {
+  function initMap() {
+    if (typeof L === 'undefined') {
+      document.getElementById('map').innerHTML =
+        '<div style="padding:24px;color:#94a3b8;">Karttakirjastoa (Leaflet) ei saatu ladattua verkosta. Aluslistat ja hälytykset toimivat silti normaalisti.</div>';
+      return;
+    }
+
     map = L.map('map').setView([60.15, 25.53], 9);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap'
@@ -409,9 +417,11 @@
     }).addTo(map);
 
     markersLayer = L.layerGroup().addTo(map);
-  } else {
-    document.getElementById('map').innerHTML =
-      '<div style="padding:24px;color:#94a3b8;">Karttakirjastoa (Leaflet) ei saatu ladattua verkosta. Aluslistat ja hälytykset toimivat silti normaalisti.</div>';
+
+    // Varmistetaan että karttalaatikon mitat päivittyvät heti latauksen yhteydessä
+    setTimeout(() => {
+      if (map) map.invalidateSize();
+    }, 150);
   }
 
   function formatRadius(val) {
@@ -551,14 +561,16 @@
 
   function triggerTestAlarm() {
     ensureAudioContext();
+    const testDist = Math.max(0.5, enterRadiusKm - 0.3).toFixed(1);
     startAlarm(
-      `<b>TESTIALUS</b> — Saapuu Estham-rajan sisälle (${(enterRadiusKm - 0.3).toFixed(1)} km · 9.5 kn)`,
+      `<b>TESTIALUS</b> — Saapuu Estham-rajan sisälle (${testDist} km · 9.5 kn)`,
       'TESTIALUS — Saapuu Estham-rajan sisälle'
     );
   }
 
   let vesselCatalog = {};
   let catalogLoadedAt = 0;
+  let catalogLoadingPromise = null;
 
   function haversineKm(lat1, lon1, lat2, lon2) {
     const R = 6371.0;
@@ -615,27 +627,37 @@
     }
   }
 
-  async function ensureVesselCatalog() {
+  function refreshCatalogInBackground() {
     if (Date.now() - catalogLoadedAt < 600000 && Object.keys(vesselCatalog).length > 0) {
       return;
     }
-    try {
-      const res = await fetch('https://meri.digitraffic.fi/api/ais/v1/vessels');
-      if (res.ok) {
-        const list = await res.json();
-        const mapObj = {};
-        for (const v of list) {
-          mapObj[String(v.mmsi)] = {
-            name: v.name || `MMSI ${v.mmsi}`,
-            shipType: v.shipType ?? null
-          };
+    if (catalogLoadingPromise) return;
+
+    catalogLoadingPromise = fetch('https://meri.digitraffic.fi/api/ais/v1/vessels')
+      .then(res => (res.ok ? res.json() : []))
+      .then(list => {
+        if (Array.isArray(list) && list.length > 0) {
+          const mapObj = { ...vesselCatalog };
+          for (const v of list) {
+            mapObj[String(v.mmsi)] = {
+              name: v.name || `MMSI ${v.mmsi}`,
+              shipType: v.shipType ?? null
+            };
+          }
+          vesselCatalog = mapObj;
+          catalogLoadedAt = Date.now();
+          // Piirretään 100 km taustatankkerit heti kun katalogi valmistuu
+          if (lastFetchedFeatures) {
+            suppressAlarmOnRadiusChange = true;
+            processAndRenderVessels(lastFetchedFeatures, lastFetchedState);
+            suppressAlarmOnRadiusChange = false;
+          }
         }
-        vesselCatalog = mapObj;
-        catalogLoadedAt = Date.now();
-      }
-    } catch (e) {
-      console.error('Virhe ladattaessa aluskatalogia:', e);
-    }
+      })
+      .catch(err => console.error('Virhe ladattaessa aluskatalogia:', err))
+      .finally(() => {
+        catalogLoadingPromise = null;
+      });
   }
 
   async function getVesselInfo(mmsi) {
@@ -652,24 +674,28 @@
   }
 
   function evaluateBrowserAlarms(allCloseTankers, stateFromRepo) {
-    const exitRadiusKm = getExitRadiusKm();
+    const exitRadiusKm = Math.max(getExitRadiusKm(), ANCHOR_MAX_KM + 1.0);
     const quietInit = isFirstScan || suppressAlarmOnRadiusChange;
 
     for (const v of allCloseTankers) {
-      if (v.distPort > enterRadiusKm) continue;
-
       const inBerth = v.distPort <= BERTH_RADIUS_KM;
       const inAnchor = v.distPort >= ANCHOR_MIN_KM && v.distPort <= ANCHOR_MAX_KM;
+      const inEnterZone = v.distPort <= enterRadiusKm;
       const isStopped = v.sog < STOPPED_MAX_KNOTS;
       const isMoving = v.sog >= MOVING_MIN_KNOTS;
       const towardsPort = isHeadingTowardsPort(v.lat, v.lon, v.cog);
+
+      // Pidetään sisäankkurissa olevat seurannassa, vaikka Estham-raja olisi säädetty < 5.3 km
+      if (!inEnterZone && !(inAnchor && isStopped) && !browserTracker[v.mmsi]) {
+        continue;
+      }
 
       if (!browserTracker[v.mmsi]) {
         if (quietInit) {
           const repoStatus = stateFromRepo[v.mmsi]?.status;
           const initStatus = (inBerth && isStopped) ? 'berthed' :
                              (inAnchor && isStopped) ? 'anchored' :
-                             repoStatus || (isMoving && towardsPort ? 'inbound' : 'other');
+                             repoStatus || (inEnterZone && isMoving && towardsPort ? 'inbound' : 'other');
           browserTracker[v.mmsi] = { name: v.name, status: initStatus };
           continue;
         }
@@ -678,7 +704,7 @@
           browserTracker[v.mmsi] = { name: v.name, status: 'berthed' };
         } else if (inAnchor && isStopped) {
           browserTracker[v.mmsi] = { name: v.name, status: 'anchored' };
-        } else if (isMoving && towardsPort) {
+        } else if (inEnterZone && isMoving && towardsPort) {
           browserTracker[v.mmsi] = { name: v.name, status: 'inbound' };
           if (alarmEnabled) {
             startAlarm(
@@ -704,6 +730,14 @@
             }
           } else if (!inAnchor) {
             entry.status = 'outbound';
+          }
+        } else if (entry.status === 'other' && inEnterZone && isMoving && towardsPort) {
+          entry.status = 'inbound';
+          if (alarmEnabled && !quietInit) {
+            startAlarm(
+              `<b>${v.name}</b> saapuu (${v.distPort.toFixed(1)} km / raja ${formatRadius(enterRadiusKm)} km · ${v.sog.toFixed(1)} kn)`,
+              `${v.name} saapuu (${v.distPort.toFixed(1)} km)`
+            );
           }
         } else if (entry.status === 'berthed' && isMoving && !inBerth) {
           entry.status = 'outbound';
@@ -744,7 +778,7 @@
   async function processAndRenderVessels(features, state) {
     const innerEl = document.getElementById('inner-list');
     const outerEl = document.getElementById('outer-list');
-    const exitRadiusKm = getExitRadiusKm();
+    const trackRadiusKm = Math.max(getExitRadiusKm(), ANCHOR_MAX_KM + 1.0);
 
     if (markersLayer) {
       markersLayer.clearLayers();
@@ -754,6 +788,24 @@
     const closeBufferList = [];
     const outerList = [];
     const backgroundTankers = [];
+
+    // Haetaan lähialueen puuttuvat alustiedot rinnakkain, jotta sivu ei hidastu
+    const nearUnknowns = [];
+    for (const f of features) {
+      const mmsi = String(f.mmsi);
+      if (vesselCatalog[mmsi]) continue;
+      const coords = f.geometry?.coordinates;
+      if (!coords || coords.length < 2) continue;
+      const [lon, lat] = coords;
+      const distPort = haversineKm(PORT_LAT, PORT_LON, lat, lon);
+      const distOuter = haversineKm(OUTER_LAT, OUTER_LON, lat, lon);
+      if (distPort <= trackRadiusKm || distOuter <= OUTER_RADIUS_KM || state[mmsi]) {
+        nearUnknowns.push(mmsi);
+      }
+    }
+    if (nearUnknowns.length > 0) {
+      await Promise.all(nearUnknowns.slice(0, 25).map(m => getVesselInfo(m)));
+    }
 
     for (const f of features) {
       const mmsi = String(f.mmsi);
@@ -768,10 +820,7 @@
       const cog = f.properties?.cog ?? null;
       const distOuter = haversineKm(OUTER_LAT, OUTER_LON, lat, lon);
 
-      let info = vesselCatalog[mmsi];
-      if (!info && (distPort <= exitRadiusKm || distOuter <= OUTER_RADIUS_KM || state[mmsi])) {
-        info = await getVesselInfo(mmsi);
-      }
+      const info = vesselCatalog[mmsi];
       const shipType = info?.shipType ?? null;
       const isTanker = shipType !== null && shipType >= 80 && shipType <= 89;
 
@@ -789,11 +838,12 @@
         stateEntry: state[mmsi]
       };
 
-      if (distPort < exitRadiusKm) {
+      if (distPort < trackRadiusKm) {
         closeBufferList.push(vesselObj);
       }
 
-      if (distPort <= enterRadiusKm) {
+      const inInnerAnchor = distPort >= ANCHOR_MIN_KM && distPort <= ANCHOR_MAX_KM && sog < STOPPED_MAX_KNOTS;
+      if (distPort <= enterRadiusKm || inInnerAnchor) {
         innerList.push(vesselObj);
       } else if (distOuter <= OUTER_RADIUS_KM) {
         outerList.push(vesselObj);
@@ -888,10 +938,12 @@
   async function loadVessels() {
     const innerEl = document.getElementById('inner-list');
     try {
+      // Käynnistetään katalogin lataus taustalla blokkaamatta ensilatausta
+      refreshCatalogInBackground();
+
       const [state, locRes] = await Promise.all([
         loadStateJson(),
-        fetch('https://meri.digitraffic.fi/api/ais/v1/locations'),
-        ensureVesselCatalog()
+        fetch('https://meri.digitraffic.fi/api/ais/v1/locations')
       ]);
       const locData = await locRes.json();
       lastFetchedFeatures = locData.features || [];
@@ -909,9 +961,12 @@
     loadVessels();
   }
 
-  updateRadiusUi();
-  refreshAll();
-  setInterval(refreshAll, 60000);
+  window.addEventListener('DOMContentLoaded', () => {
+    initMap();
+    updateRadiusUi();
+    refreshAll();
+    setInterval(refreshAll, 60000);
+  });
 </script>
 </body>
 </html>
