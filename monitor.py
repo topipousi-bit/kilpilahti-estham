@@ -16,9 +16,9 @@ TARGET_LON = 25.5520
 
 # Etäisyysrajat ja puskurialue (hysteresis)
 ENTER_RADIUS_KM = (
-    100  # Hälytys laukeaa, kun alus tulee <= 9.0 km etäisyydelle
+    10  # Hälytys laukeaa, kun alus tulee <= 9.0 km etäisyydelle
 )
-EXIT_RADIUS_KM = 110.0  # Alus poistetaan muistista vasta >= 11.0 km päässä
+EXIT_RADIUS_KM = 11.0  # Alus poistetaan muistista vasta >= 11.0 km päässä
 
 # Nopeussuodatus: vaadittu vähimmäisnopeus solmuina (estää paikallaan/ankkurissa olevien hälytykset)
 MIN_SPEED_KNOTS = 2.0
