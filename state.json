@@ -1,11 +1,7 @@
 {
   "219222000": {
     "name": "KATTEGAT",
-    "status": "docking"
-  },
-  "210048000": {
-    "name": "NORMA",
-    "status": "inbound"
+    "status": "berthed"
   },
   "265007000": {
     "name": "RAMIRA",
