@@ -1,18 +1,24 @@
 {
-  "219222000": {
-    "name": "KATTEGAT",
-    "status": "berthed"
-  },
   "265007000": {
     "name": "RAMIRA",
     "status": "berthed"
   },
   "230690000": {
     "name": "LUNNI",
-    "status": "berthed"
+    "status": "outbound"
   },
   "258849000": {
     "name": "GOLFSTRAUM",
     "status": "berthed"
+  },
+  "230688000": {
+    "name": "JATULI",
+    "status": "berthed",
+    "ship_type": 80
+  },
+  "255806192": {
+    "name": "AGNES ESSBERGER",
+    "status": "berthed",
+    "ship_type": 80
   }
 }
