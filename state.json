@@ -1,12 +1,4 @@
 {
-  "265007000": {
-    "name": "RAMIRA",
-    "status": "berthed"
-  },
-  "230690000": {
-    "name": "LUNNI",
-    "status": "outbound"
-  },
   "258849000": {
     "name": "GOLFSTRAUM",
     "status": "berthed"
@@ -19,6 +11,26 @@
   "255806192": {
     "name": "AGNES ESSBERGER",
     "status": "berthed",
+    "ship_type": 80
+  },
+  "255804460": {
+    "name": "JOHANN ESSBERGER",
+    "status": "berthed",
+    "ship_type": 80
+  },
+  "219034372": {
+    "name": "TERN DAL",
+    "status": "berthed",
+    "ship_type": 80
+  },
+  "255917333": {
+    "name": "ZEA AUGUSTA",
+    "status": "inbound",
+    "ship_type": 80
+  },
+  "230706000": {
+    "name": "SAANA",
+    "status": "anchored",
     "ship_type": 80
   }
 }
