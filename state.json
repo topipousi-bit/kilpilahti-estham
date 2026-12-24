@@ -1,13 +1,4 @@
 {
-  "258849000": {
-    "name": "GOLFSTRAUM",
-    "status": "berthed"
-  },
-  "230688000": {
-    "name": "JATULI",
-    "status": "berthed",
-    "ship_type": 80
-  },
   "255806192": {
     "name": "AGNES ESSBERGER",
     "status": "berthed",
@@ -18,11 +9,6 @@
     "status": "anchored",
     "ship_type": 80
   },
-  "219034372": {
-    "name": "TERN DAL",
-    "status": "berthed",
-    "ship_type": 80
-  },
   "255917333": {
     "name": "ZEA AUGUSTA",
     "status": "berthed",
@@ -30,7 +16,7 @@
   },
   "230706000": {
     "name": "SAANA",
-    "status": "anchored",
+    "status": "berthed",
     "ship_type": 80
   },
   "255915979": {
