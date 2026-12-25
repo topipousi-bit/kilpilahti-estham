@@ -28,5 +28,10 @@
     "name": "SOLAR KATHERINE",
     "status": "berthed",
     "ship_type": 80
+  },
+  "538007841": {
+    "name": "ECO FREEZE",
+    "status": "berthed",
+    "ship_type": 80
   }
 }
