@@ -6,7 +6,7 @@
   },
   "255917333": {
     "name": "ZEA AUGUSTA",
-    "status": "berthed",
+    "status": "anchored",
     "ship_type": 80
   },
   "230706000": {
@@ -16,11 +16,16 @@
   },
   "255915979": {
     "name": "STEN BERGEN",
-    "status": "berthed",
+    "status": "outbound",
     "ship_type": 80
   },
   "266454000": {
     "name": "DONIA",
+    "status": "berthed",
+    "ship_type": 80
+  },
+  "538005398": {
+    "name": "STI PIMLICO",
     "status": "berthed",
     "ship_type": 80
   }
