@@ -14,11 +14,6 @@
     "status": "berthed",
     "ship_type": 80
   },
-  "259936000": {
-    "name": "STAV VIKING",
-    "status": "berthed",
-    "ship_type": 80
-  },
   "351341000": {
     "name": "SOLAR KATHERINE",
     "status": "berthed",
@@ -31,6 +26,16 @@
   },
   "255946000": {
     "name": "STEN NEPTUN",
+    "status": "berthed",
+    "ship_type": 80
+  },
+  "230707000": {
+    "name": "HALTI",
+    "status": "anchored",
+    "ship_type": 80
+  },
+  "257550000": {
+    "name": "SALTSTRAUM",
     "status": "berthed",
     "ship_type": 80
   }
