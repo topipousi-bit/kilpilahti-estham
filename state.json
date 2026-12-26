@@ -38,5 +38,10 @@
     "name": "SALTSTRAUM",
     "status": "berthed",
     "ship_type": 80
+  },
+  "219034372": {
+    "name": "TERN DAL",
+    "status": "anchored",
+    "ship_type": 80
   }
 }
