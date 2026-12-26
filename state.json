@@ -4,11 +4,6 @@
     "status": "anchored",
     "ship_type": 80
   },
-  "230706000": {
-    "name": "SAANA",
-    "status": "berthed",
-    "ship_type": 80
-  },
   "538005398": {
     "name": "STI PIMLICO",
     "status": "berthed",
@@ -31,6 +26,11 @@
   },
   "538007841": {
     "name": "ECO FREEZE",
+    "status": "berthed",
+    "ship_type": 80
+  },
+  "255946000": {
+    "name": "STEN NEPTUN",
     "status": "berthed",
     "ship_type": 80
   }
