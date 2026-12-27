@@ -23,5 +23,10 @@
     "name": "STAVFJORD",
     "status": "berthed",
     "ship_type": 80
+  },
+  "219015298": {
+    "name": "TARNBRIS",
+    "status": "berthed",
+    "ship_type": 80
   }
 }
