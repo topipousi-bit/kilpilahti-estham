@@ -1,22 +1,7 @@
 {
-  "255917333": {
-    "name": "ZEA AUGUSTA",
-    "status": "berthed",
-    "ship_type": 80
-  },
-  "538005398": {
-    "name": "STI PIMLICO",
-    "status": "berthed",
-    "ship_type": 80
-  },
   "230689000": {
     "name": "UIKKU",
     "status": "anchored",
-    "ship_type": 80
-  },
-  "351341000": {
-    "name": "SOLAR KATHERINE",
-    "status": "outbound",
     "ship_type": 80
   },
   "230707000": {
