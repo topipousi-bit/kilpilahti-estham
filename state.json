@@ -28,5 +28,10 @@
     "name": "TARNBRIS",
     "status": "berthed",
     "ship_type": 80
+  },
+  "636026037": {
+    "name": "LUMI AURORA",
+    "status": "berthed",
+    "ship_type": 80
   }
 }
