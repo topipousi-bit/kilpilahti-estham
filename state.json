@@ -19,11 +19,6 @@
     "status": "anchored",
     "ship_type": 80
   },
-  "219015298": {
-    "name": "TARNBRIS",
-    "status": "outbound",
-    "ship_type": 80
-  },
   "636026037": {
     "name": "LUMI AURORA",
     "status": "berthed",
@@ -41,7 +36,7 @@
   },
   "230706000": {
     "name": "SAANA",
-    "status": "docking",
+    "status": "berthed",
     "ship_type": 80
   },
   "258751000": {
