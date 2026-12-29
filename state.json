@@ -21,7 +21,7 @@
   },
   "219015298": {
     "name": "TARNBRIS",
-    "status": "berthed",
+    "status": "outbound",
     "ship_type": 80
   },
   "636026037": {
@@ -41,7 +41,7 @@
   },
   "230706000": {
     "name": "SAANA",
-    "status": "anchored",
+    "status": "docking",
     "ship_type": 80
   },
   "258751000": {
